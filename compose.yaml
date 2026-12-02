@@ -1,0 +1,175 @@
+name: lag-k8s-demo
+
+services:
+  k3s-server-1:
+    image: rancher/k3s:v1.37.2-k3s1
+    container_name: lag-k8s-k3s-server-1
+    hostname: k3s-server-1
+    command:
+      - server
+      - --cluster-init
+      - --token=lag-k8s-demo-token
+      - --node-name=k3s-server-1
+      - --node-ip=172.30.0.11
+      - --advertise-address=172.30.0.11
+      - --tls-san=172.30.0.11
+      - --tls-san=127.0.0.1
+      - --disable=traefik
+      - --disable=servicelb
+      - --kube-apiserver-arg=default-not-ready-toleration-seconds=60
+      - --kube-apiserver-arg=default-unreachable-toleration-seconds=60
+    tmpfs:
+      - /run
+      - /var/run
+    ulimits:
+      nproc: 65535
+      nofile:
+        soft: 65535
+        hard: 65535
+    privileged: true
+    restart: "no"
+    volumes:
+      - k3s-server-1-data:/var/lib/rancher/k3s
+      - type: bind
+        source: ./.local/k3s-server-1-kubelet
+        target: /var/lib/kubelet
+        bind:
+          propagation: rshared
+    networks:
+      demo:
+        ipv4_address: 172.30.0.11
+    healthcheck:
+      test: ["CMD", "kubectl", "get", "--raw=/cacerts"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  k3s-server-2:
+    image: rancher/k3s:v1.37.2-k3s1
+    container_name: lag-k8s-k3s-server-2
+    hostname: k3s-server-2
+    command:
+      - server
+      - --server=https://172.30.0.11:6443
+      - --token=lag-k8s-demo-token
+      - --node-name=k3s-server-2
+      - --node-ip=172.30.0.12
+      - --advertise-address=172.30.0.12
+      - --tls-san=172.30.0.12
+      - --node-label=demo-eligible=true
+      - --disable=traefik
+      - --disable=servicelb
+      - --kube-apiserver-arg=default-not-ready-toleration-seconds=60
+      - --kube-apiserver-arg=default-unreachable-toleration-seconds=60
+    tmpfs:
+      - /run
+      - /var/run
+    ulimits:
+      nproc: 65535
+      nofile:
+        soft: 65535
+        hard: 65535
+    privileged: true
+    restart: "no"
+    volumes:
+      - k3s-server-2-data:/var/lib/rancher/k3s
+      - type: bind
+        source: ./.local/k3s-server-2-kubelet
+        target: /var/lib/kubelet
+        bind:
+          propagation: rshared
+    networks:
+      demo:
+        ipv4_address: 172.30.0.12
+    depends_on:
+      k3s-server-1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "kubectl", "wait", "--for=condition=Ready", "node/k3s-server-2", "--timeout=2s"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  k3s-server-3:
+    image: rancher/k3s:v1.37.2-k3s1
+    container_name: lag-k8s-k3s-server-3
+    hostname: k3s-server-3
+    command:
+      - server
+      - --server=https://172.30.0.11:6443
+      - --token=lag-k8s-demo-token
+      - --node-name=k3s-server-3
+      - --node-ip=172.30.0.13
+      - --advertise-address=172.30.0.13
+      - --tls-san=172.30.0.13
+      - --disable=traefik
+      - --disable=servicelb
+      - --kube-apiserver-arg=default-not-ready-toleration-seconds=60
+      - --kube-apiserver-arg=default-unreachable-toleration-seconds=60
+    tmpfs:
+      - /run
+      - /var/run
+    ulimits:
+      nproc: 65535
+      nofile:
+        soft: 65535
+        hard: 65535
+    privileged: true
+    restart: "no"
+    volumes:
+      - k3s-server-3-data:/var/lib/rancher/k3s
+      - type: bind
+        source: ./.local/k3s-server-3-kubelet
+        target: /var/lib/kubelet
+        bind:
+          propagation: rshared
+    networks:
+      demo:
+        ipv4_address: 172.30.0.13
+    depends_on:
+      k3s-server-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "kubectl", "wait", "--for=condition=Ready", "node/k3s-server-3", "--timeout=2s"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  nfs:
+    image: itsthenetwork/nfs-server-alpine:12
+    container_name: lag-k8s-nfs
+    privileged: true
+    restart: unless-stopped
+    environment:
+      SHARED_DIRECTORY: /nfsshare
+      SYNC: "true"
+    volumes:
+      - ./.local/k3s-nfs-data:/nfsshare
+    networks:
+      demo:
+        ipv4_address: 172.30.0.20
+    healthcheck:
+      test: ["CMD", "rpcinfo", "-t", "127.0.0.1", "100003", "4"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+networks:
+  demo:
+    name: lag-k8s-demo
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  k3s-server-1-data:
+    name: lag-k8s-k3s-server-1-data
+  k3s-server-2-data:
+    name: lag-k8s-k3s-server-2-data
+  k3s-server-3-data:
+    name: lag-k8s-k3s-server-3-data

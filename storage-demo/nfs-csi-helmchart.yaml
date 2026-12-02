@@ -1,0 +1,14 @@
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: csi-driver-nfs
+  namespace: kube-system
+spec:
+  chart: csi-driver-nfs
+  repo: https://kubernetes-csi.github.io/csi-driver-nfs
+  version: 4.13.6
+  targetNamespace: kube-system
+  jobImage: rancher/klipper-helm:v0.13.3-build20261021
+  set:
+    controller.replicas: 1
+    storageClass.create: "false"
